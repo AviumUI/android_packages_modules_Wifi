@@ -110,6 +110,7 @@ public class WifiCountryCodeTest extends WifiBaseTest {
     @Mock WifiPermissionsUtil mWifiPermissionsUtil;
     @Mock WifiP2pMetrics mWifiP2pMetrics;
     @Mock WifiCarrierInfoManager mWifiCarrierInfoManager;
+    @Mock PropertyService mPropertyService;
     private WifiCountryCode mWifiCountryCode;
     private List<ClientModeManager> mClientManagerList;
     private MockitoSession mStaticMockSession = null;
@@ -166,6 +167,8 @@ public class WifiCountryCodeTest extends WifiBaseTest {
         }).when(mSettingsConfigStore).put(eq(WIFI_DEFAULT_COUNTRY_CODE), any(String.class));
 
         when(mSettingsConfigStore.get(WIFI_DEFAULT_COUNTRY_CODE)).thenReturn(mDefaultCountryCode);
+        when(mPropertyService.getBoolean(
+                WifiCountryCode.FORCE_6GHZ_HOTSPOT_PROPERTY, false)).thenReturn(false);
 
         createWifiCountryCode();
         mScanDetails = setupScanDetails(TEST_COUNTRY_CODE);
@@ -209,7 +212,8 @@ public class WifiCountryCodeTest extends WifiBaseTest {
                 mSettingsConfigStore,
                 mClock,
                 mWifiPermissionsUtil,
-                mWifiCarrierInfoManager);
+                mWifiCarrierInfoManager,
+                mPropertyService);
         mWifiCountryCode.enableVerboseLogging(true);
         verify(mActiveModeWarden, atLeastOnce()).registerModeChangeCallback(
                     mModeChangeCallbackCaptor.capture());
@@ -247,6 +251,19 @@ public class WifiCountryCodeTest extends WifiBaseTest {
         mClientModeImplListenerCaptor.getValue().onConnectionStart(mClientModeManager);
         verify(mClientModeManager).setCountryCode(anyString());
         assertEquals(mTelephonyCountryCode, mWifiCountryCode.getCurrentDriverCountryCode());
+    }
+
+    @Test
+    public void force6GhzHotspotUsesUsCountryCode() throws Exception {
+        mWifiCountryCode.setTelephonyCountryCodeAndUpdate(mTelephonyCountryCode);
+        assertEquals(mTelephonyCountryCode, mWifiCountryCode.getCountryCode());
+
+        when(mPropertyService.getBoolean(
+                WifiCountryCode.FORCE_6GHZ_HOTSPOT_PROPERTY, false)).thenReturn(true);
+        assertEquals(WifiCountryCode.COUNTRY_CODE_US, mWifiCountryCode.getCountryCode());
+
+        mModeChangeCallbackCaptor.getValue().onActiveModeManagerAdded(mClientModeManager);
+        verify(mClientModeManager).setCountryCode(WifiCountryCode.COUNTRY_CODE_US);
     }
 
     /**
