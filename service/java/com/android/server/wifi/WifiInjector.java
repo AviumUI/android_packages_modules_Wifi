@@ -609,7 +609,7 @@ public class WifiInjector {
         mExternalPnoScanRequestManager = new ExternalPnoScanRequestManager(mWifiHandler, mContext);
         mCountryCode = new WifiCountryCode(mContext, mActiveModeWarden, mWifiP2pMetrics,
                 mCmiMonitor, mWifiNative, mSettingsConfigStore, mClock, mWifiPermissionsUtil,
-                mWifiCarrierInfoManager);
+                mWifiCarrierInfoManager, mPropertyService);
         mWifiConnectivityManager = new WifiConnectivityManager(
                 mContext, mScoringParams, mWifiConfigManager,
                 mWifiNetworkSuggestionsManager, mWifiNetworkSelector,

@@ -58,6 +58,8 @@ import java.util.Set;
 public class WifiCountryCode {
     private static final String TAG = "WifiCountryCode";
     private static final String BOOT_DEFAULT_WIFI_COUNTRY_CODE = "ro.boot.wificountrycode";
+    static final String FORCE_6GHZ_HOTSPOT_PROPERTY =
+            "persist.avium.wifi.force_6ghz_hotspot";
     private static final int PKT_COUNT_HIGH_PKT_PER_SEC = 16;
     private static final int DISCONNECT_WIFI_COUNT_MAX = 1;
     /* TODO: replace with PackageManager.FEATURE_TELEPHONY_CALLING once
@@ -79,6 +81,7 @@ public class WifiCountryCode {
     private final WifiPermissionsUtil mWifiPermissionsUtil;
     private final WifiCarrierInfoManager mWifiCarrierInfoManager;
     private final WifiResourceCache mResourceCache;
+    private final PropertyService mPropertyService;
     private List<ChangeListener> mListeners = new ArrayList<>();
     private boolean mVerboseLoggingEnabled = false;
     private boolean mIsCountryCodePendingToUpdateToCmm = true; // default to true for first update.
@@ -217,7 +220,8 @@ public class WifiCountryCode {
             @NonNull WifiSettingsConfigStore settingsConfigStore,
             Clock clock,
             WifiPermissionsUtil wifiPermissionsUtil,
-            @NonNull WifiCarrierInfoManager wifiCarrierInfoManager) {
+            @NonNull WifiCarrierInfoManager wifiCarrierInfoManager,
+            @NonNull PropertyService propertyService) {
         mContext = context;
         mTelephonyManager = (TelephonyManager) context.getSystemService(Context.TELEPHONY_SERVICE);
         mActiveModeWarden = activeModeWarden;
@@ -227,6 +231,7 @@ public class WifiCountryCode {
         mClock = clock;
         mWifiPermissionsUtil = wifiPermissionsUtil;
         mWifiCarrierInfoManager = wifiCarrierInfoManager;
+        mPropertyService = propertyService;
         mResourceCache = mContext.getResourceCache();
 
         mActiveModeWarden.registerModeChangeCallback(new ModeChangeCallbackInternal());
@@ -607,6 +612,8 @@ public class WifiCountryCode {
         pw.println("mTelephonyCountryCode: " + mTelephonyCountryCode);
         pw.println("mTelephonyCountryTimestamp: " + mTelephonyCountryTimestamp);
         pw.println("mOverrideCountryCode: " + mOverrideCountryCode);
+        pw.println("force6GhzHotspot: " + mPropertyService.getBoolean(
+                FORCE_6GHZ_HOTSPOT_PROPERTY, false));
         pw.println("mAllCmmReadyTimestamp: " + mAllCmmReadyTimestamp);
         pw.println("isAllCmmReady: " + isAllCmmReady());
         pw.println("mAmmToReadyForChangeMap: " + mAmmToReadyForChangeMap);
@@ -655,6 +662,9 @@ public class WifiCountryCode {
      * @return country code base on the use case and current country code we have.
      */
     private String pickCountryCode(boolean useDriverCountryCodeIfAvailable) {
+        if (mPropertyService.getBoolean(FORCE_6GHZ_HOTSPOT_PROPERTY, false)) {
+            return COUNTRY_CODE_US;
+        }
         if (mOverrideCountryCode != null) {
             return mOverrideCountryCode;
         }
