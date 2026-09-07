@@ -3645,6 +3645,23 @@ public class WifiServiceImpl extends IWifiManager.Stub {
         }
     }
 
+    /** Disconnects one client from the active tethered hotspot without blocking it. */
+    @Override
+    public boolean disconnectTetheredHotspotClient(@NonNull MacAddress client) {
+        enforceNetworkSettingsPermission();
+        if (client == null) {
+            throw new IllegalArgumentException("Client MAC address must not be null");
+        }
+        mLog.info("disconnectTetheredHotspotClient uid=% client=%")
+                .c(Binder.getCallingUid())
+                .c(client.toString())
+                .flush();
+        return mWifiThreadRunner.call(() -> {
+            SoftApManager manager = mActiveModeWarden.getTetheredSoftApManager();
+            return manager != null && manager.disconnectClient(client);
+        }, false, TAG + "#disconnectTetheredHotspotClient");
+    }
+
     /**
      * see {@link android.net.wifi.WifiManager#setScanAlwaysAvailable(boolean)}
      */

@@ -6695,6 +6695,24 @@ public class WifiManager {
     }
 
     /**
+     * Disconnects a client from the current tethered hotspot without blocking it.
+     *
+     * @return {@code true} if the disconnect request was sent, {@code false} otherwise.
+     * @hide
+     */
+    @SystemApi
+    @SuppressLint("UnflaggedApi")
+    @RequiresPermission(NETWORK_SETTINGS)
+    public boolean disconnectTetheredHotspotClient(@NonNull MacAddress client) {
+        Objects.requireNonNull(client, "client cannot be null");
+        try {
+            return mService.disconnectTetheredHotspotClient(client);
+        } catch (RemoteException e) {
+            throw e.rethrowFromSystemServer();
+        }
+    }
+
+    /**
      * Enable/Disable TDLS on a specific local route.
      *
      * <p>

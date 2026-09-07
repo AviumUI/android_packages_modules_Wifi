@@ -564,6 +564,28 @@ public class SoftApManager implements ActiveModeManager {
         mStateMachine.sendMessage(SoftApStateMachine.CMD_STOP);
     }
 
+    /** Disconnects a currently connected client without adding it to the blocked list. */
+    public boolean disconnectClient(@NonNull MacAddress macAddress) {
+        if (!mCurrentSoftApCapability.areFeaturesSupported(
+                SoftApCapability.SOFTAP_FEATURE_CLIENT_FORCE_DISCONNECT)) {
+            return false;
+        }
+        WifiClient client = getConnectedClientList().stream()
+                .filter(connectedClient -> connectedClient.getMacAddress().equals(macAddress))
+                .findFirst()
+                .orElse(null);
+        if (client == null || mApInterfaceName == null) {
+            return false;
+        }
+        if (!mWifiNative.forceClientDisconnect(mApInterfaceName, macAddress,
+                SAP_CLIENT_DISCONNECT_REASON_CODE_UNSPECIFIED)) {
+            addClientToPendingDisconnectionList(client,
+                    SAP_CLIENT_DISCONNECT_REASON_CODE_UNSPECIFIED);
+            return false;
+        }
+        return true;
+    }
+
     public boolean isUsingMlo() {
         return mIsUsingMlo;
     }

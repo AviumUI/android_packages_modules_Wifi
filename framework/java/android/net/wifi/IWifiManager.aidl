@@ -18,6 +18,7 @@ package android.net.wifi;
 
 import android.net.DhcpInfo;
 import android.net.DhcpOption;
+import android.net.MacAddress;
 import android.net.Network;
 import android.net.TetheringManager.TetheringRequest;
 import android.net.wifi.BlockingOption;
@@ -282,6 +283,8 @@ interface IWifiManager {
     boolean setWifiApConfiguration(in WifiConfiguration wifiConfig, String packageName);
 
     boolean setSoftApConfiguration(in SoftApConfiguration softApConfig, String packageName);
+
+    boolean disconnectTetheredHotspotClient(in MacAddress client);
 
     void enableTdls(String remoteIPAddress, boolean enable);
 
