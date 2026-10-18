@@ -35,6 +35,7 @@ import android.net.wifi.SoftApConfiguration;
 import android.net.wifi.SoftApConfiguration.BandType;
 import android.net.wifi.WifiContext;
 import android.net.wifi.WifiSsid;
+import android.provider.Settings;
 import android.net.wifi.util.Environment;
 import android.net.wifi.util.WifiResourceCache;
 import android.os.Handler;
@@ -312,6 +313,7 @@ public class WifiApConfigStore {
         }
 
         if (mResourceCache.getBoolean(R.bool.config_wifiSoftapResetChannelConfig)
+                && !isFixedChannelEnabled()
                 && config.getChannel() != 0) {
             // The device might not support customize channel or forced channel might not
             // work in some countries. Need to reset it.
@@ -373,6 +375,11 @@ public class WifiApConfigStore {
 
         mWifiMetrics.noteSoftApConfigReset(config, configBuilder.build());
         return configBuilder.build();
+    }
+
+    private boolean isFixedChannelEnabled() {
+        return Settings.Global.getInt(mContext.getContentResolver(),
+                "wifi_softap_fixed_channel", 0) != 0;
     }
 
     private SoftApConfiguration sanitizePersistentApConfig(SoftApConfiguration config) {
