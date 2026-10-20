@@ -60,4 +60,5 @@ public class NetlinkConstants {
 
     // Nl80211 attributes. See kernel/uapi/linux/nl80211.h
     public static final byte NL80211_ATTR_IFNAME = 4;
+    public static final short NL80211_ATTR_WIPHY_TX_POWER_LEVEL = 98;
 }

@@ -20,6 +20,7 @@ import android.annotation.FlaggedApi;
 import android.annotation.LongDef;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
+import android.annotation.SuppressLint;
 import android.annotation.SystemApi;
 import android.net.MacAddress;
 import android.net.wifi.SoftApConfiguration.BandType;
@@ -215,6 +216,10 @@ public final class SoftApCapability implements Parcelable {
      * Get the country code which is used when querying the supported channel list.
      * @hide
      */
+    @SystemApi
+    // Avium platform API, always available to privileged Settings.
+    @SuppressLint("UnflaggedApi")
+    @Nullable
     public String getCountryCode() {
         return mCountryCodeFromDriver;
     }
