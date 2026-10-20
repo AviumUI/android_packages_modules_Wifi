@@ -731,6 +731,12 @@ public class ApConfigUtil {
             return config;
         }
 
+        // An explicitly pinned channel must not become ACS through a product DBS upgrade.
+        if (android.provider.Settings.Global.getInt(context.getContentResolver(),
+                "wifi_softap_fixed_channel", 0) != 0 && config.getChannel() != 0) {
+            return config;
+        }
+
         // 2 and 6 GHz DBS
         if (context.getResourceCache().getBoolean(
                         R.bool.config_wifiSoftapUpgradeTetheredTo2g6gBridgedIfBandIs6g)
