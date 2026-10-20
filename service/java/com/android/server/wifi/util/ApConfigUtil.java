@@ -729,6 +729,12 @@ public class ApConfigUtil {
             return config;
         }
 
+        // An explicitly pinned channel must not become ACS through a product DBS upgrade.
+        if (android.provider.Settings.Global.getInt(context.getContentResolver(),
+                "wifi_softap_fixed_channel", 0) != 0 && config.getChannel() != 0) {
+            return config;
+        }
+
         // Skip if config is already multi-band.
         if (config.getBands().length != 1) {
             return config;
