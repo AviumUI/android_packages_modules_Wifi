@@ -322,29 +322,40 @@ public class WifiApConfigStore {
             Log.i(TAG, "Reset SAP channel configuration");
         }
 
-        if (SdkLevel.isAtLeastS() && config.getBands().length > 1) {
-            if (!ApConfigUtil.isBridgedModeSupported(mContext, mWifiNative)
-                    || !isBandsSupported(config.getBands(), mContext)) {
-                int newSingleApBand = 0;
-                for (int targetBand : config.getBands()) {
-                    int availableBand = ApConfigUtil.removeUnsupportedBands(
-                            mContext, targetBand);
-                    newSingleApBand |= availableBand;
-                }
-                newSingleApBand = ApConfigUtil.append24GToBandIf24GSupported(
-                        newSingleApBand, mContext);
-                configBuilder.setBand(newSingleApBand);
-                Log.i(TAG, "An unsupported band setting for the bridged mode, force to "
-                        + newSingleApBand);
+        // Keep explicit channels intact through overlay sanitization. Startup validation
+        // must reject an unavailable channel rather than silently starting on another one.
+        boolean pinnedChannels = false;
+        if (isFixedChannelEnabled()) {
+            android.util.SparseIntArray channels = config.getChannels();
+            for (int i = 0; i < channels.size(); i++) {
+                pinnedChannels |= channels.valueAt(i) != 0;
             }
-        } else {
-            // Single band case, check and remove unsupported band.
-            int newBand = ApConfigUtil.removeUnsupportedBands(mContext, config.getBand());
-            if (newBand != config.getBand()) {
-                newBand = ApConfigUtil.append24GToBandIf24GSupported(newBand, mContext);
-                Log.i(TAG, "Reset band from " + config.getBand() + " to "
-                        + newBand);
-                configBuilder.setBand(newBand);
+        }
+        if (!pinnedChannels) {
+            if (SdkLevel.isAtLeastS() && config.getBands().length > 1) {
+                if (!ApConfigUtil.isBridgedModeSupported(mContext, mWifiNative)
+                        || !isBandsSupported(config.getBands(), mContext)) {
+                    int newSingleApBand = 0;
+                    for (int targetBand : config.getBands()) {
+                        int availableBand = ApConfigUtil.removeUnsupportedBands(
+                                mContext, targetBand);
+                        newSingleApBand |= availableBand;
+                    }
+                    newSingleApBand = ApConfigUtil.append24GToBandIf24GSupported(
+                            newSingleApBand, mContext);
+                    configBuilder.setBand(newSingleApBand);
+                    Log.i(TAG, "An unsupported band setting for the bridged mode, force to "
+                            + newSingleApBand);
+                }
+            } else {
+                // Single band case, check and remove unsupported band.
+                int newBand = ApConfigUtil.removeUnsupportedBands(mContext, config.getBand());
+                if (newBand != config.getBand()) {
+                    newBand = ApConfigUtil.append24GToBandIf24GSupported(newBand, mContext);
+                    Log.i(TAG, "Reset band from " + config.getBand() + " to "
+                            + newBand);
+                    configBuilder.setBand(newBand);
+                }
             }
         }
 
