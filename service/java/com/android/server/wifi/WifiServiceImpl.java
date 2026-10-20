@@ -9881,4 +9881,14 @@ public class WifiServiceImpl extends IWifiManager.Stub {
                     }
                 }, TAG + "#getSupportedInterfaceNames");
     }
+    @Override
+    public Bundle getInterfaceTxPowerMbm() {
+        enforceAnyPermissionOf(android.Manifest.permission.NETWORK_SETTINGS);
+        return mWifiThreadRunner.call(() -> {
+            Bundle result = new Bundle();
+            mNl80211Native.getInterfaceTxPowerMbm().forEach(result::putInt);
+            return result;
+        }, new Bundle(), TAG + "#getInterfaceTxPowerMbm");
+    }
+
 }

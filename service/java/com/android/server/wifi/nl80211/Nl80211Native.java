@@ -98,4 +98,25 @@ public class Nl80211Native {
         }
         return interfaceNames;
     }
+    /** Current per-interface transmit power, in signed mBm; absent values mean unavailable. */
+    public java.util.Map<String, Integer> getInterfaceTxPowerMbm() {
+        java.util.Map<String, Integer> result = new java.util.HashMap<>();
+        if (!mIsInitialized) return result;
+        GenericNetlinkMsg request = mNl80211Proxy.createNl80211Request(
+                NL80211_CMD_GET_INTERFACE, StructNlMsgHdr.NLM_F_DUMP);
+        if (request == null) return result;
+        List<GenericNetlinkMsg> responses = mNl80211Proxy.sendMessageAndReceiveResponses(request);
+        if (responses == null) return result;
+        for (GenericNetlinkMsg response : responses) {
+            var name = response.getAttribute(NL80211_ATTR_IFNAME);
+            var power = response.getAttribute(NetlinkConstants.NL80211_ATTR_WIPHY_TX_POWER_LEVEL);
+            if (name == null || power == null) continue;
+            String iface = name.getValueAsString();
+            java.nio.ByteBuffer value = power.getValueAsByteBuffer();
+            if (iface == null || value == null || value.remaining() != Integer.BYTES) continue;
+            result.put(iface, value.order(java.nio.ByteOrder.nativeOrder()).getInt());
+        }
+        return result;
+    }
+
 }

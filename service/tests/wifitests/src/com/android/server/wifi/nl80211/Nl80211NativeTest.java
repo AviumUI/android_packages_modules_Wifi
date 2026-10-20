@@ -100,4 +100,39 @@ public class Nl80211NativeTest {
         List<String> interfaceNames = mDut.getInterfaceNames();
         assertNull(interfaceNames);
     }
+    @Test
+    public void testGetInterfaceTxPower_preservesUnitsAndInterfaceIdentity() {
+        GenericNetlinkMsg station = Nl80211TestUtils.createTestMessage();
+        station.addAttribute(new StructNlAttr(NetlinkConstants.NL80211_ATTR_IFNAME, "wlan0"));
+        station.addAttribute(new StructNlAttr(
+                NetlinkConstants.NL80211_ATTR_WIPHY_TX_POWER_LEVEL, 1750));
+        GenericNetlinkMsg hotspot = Nl80211TestUtils.createTestMessage();
+        hotspot.addAttribute(new StructNlAttr(NetlinkConstants.NL80211_ATTR_IFNAME, "ap0"));
+        hotspot.addAttribute(new StructNlAttr(
+                NetlinkConstants.NL80211_ATTR_WIPHY_TX_POWER_LEVEL, -100));
+        when(mNl80211Proxy.sendMessageAndReceiveResponses(any()))
+                .thenReturn(List.of(station, hotspot));
+        assertEquals(java.util.Map.of("wlan0", 1750, "ap0", -100),
+                mDut.getInterfaceTxPowerMbm());
+    }
+
+    @Test
+    public void testGetInterfaceTxPower_missingOrMalformedAttribute_isUnavailable() {
+        GenericNetlinkMsg missing = Nl80211TestUtils.createTestMessage();
+        missing.addAttribute(new StructNlAttr(NetlinkConstants.NL80211_ATTR_IFNAME, "wlan0"));
+        GenericNetlinkMsg malformed = Nl80211TestUtils.createTestMessage();
+        malformed.addAttribute(new StructNlAttr(NetlinkConstants.NL80211_ATTR_IFNAME, "ap0"));
+        malformed.addAttribute(new StructNlAttr(
+                NetlinkConstants.NL80211_ATTR_WIPHY_TX_POWER_LEVEL, (short) 20));
+        when(mNl80211Proxy.sendMessageAndReceiveResponses(any()))
+                .thenReturn(List.of(missing, malformed));
+        assertTrue(mDut.getInterfaceTxPowerMbm().isEmpty());
+    }
+
+    @Test
+    public void testGetInterfaceTxPower_driverFailure_doesNotInventZero() {
+        when(mNl80211Proxy.sendMessageAndReceiveResponses(any())).thenReturn(null);
+        assertTrue(mDut.getInterfaceTxPowerMbm().isEmpty());
+    }
+
 }

@@ -583,4 +583,5 @@ interface IWifiManager {
     void isOpenNetworkNotifierEnabled(in IBooleanListener listener);
 
     void getSupportedInterfaceNames(in IListListener listener);
+    Bundle getInterfaceTxPowerMbm();
 }

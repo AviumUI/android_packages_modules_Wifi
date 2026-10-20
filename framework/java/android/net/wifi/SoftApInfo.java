@@ -19,6 +19,7 @@ package android.net.wifi;
 import android.annotation.FlaggedApi;
 import android.annotation.NonNull;
 import android.annotation.Nullable;
+import android.annotation.SuppressLint;
 import android.annotation.SystemApi;
 import android.net.MacAddress;
 import android.os.Build;
@@ -292,6 +293,9 @@ public final class SoftApInfo implements Parcelable {
      *
      * @hide
      */
+    @SystemApi
+    // Avium platform API, always available to privileged Settings.
+    @SuppressLint("UnflaggedApi")
     @Nullable
     public String getApInstanceIdentifier() {
         return mApInstanceIdentifier;

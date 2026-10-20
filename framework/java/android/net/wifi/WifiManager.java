@@ -13915,4 +13915,22 @@ public class WifiManager {
             throw e.rethrowFromSystemServer();
         }
     }
+    /**
+     * Returns current transmit power in signed mBm, keyed by interface name.
+     * Missing keys mean the interface or driver did not report a value.
+     * @hide
+     */
+    @SystemApi
+    // Avium platform API, always available to privileged Settings.
+    @SuppressLint("UnflaggedApi")
+    @NonNull
+    @RequiresPermission(android.Manifest.permission.NETWORK_SETTINGS)
+    public Bundle getInterfaceTxPowerMbm() {
+        try {
+            return mService.getInterfaceTxPowerMbm();
+        } catch (RemoteException e) {
+            throw e.rethrowFromSystemServer();
+        }
+    }
+
 }
