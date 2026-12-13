@@ -604,4 +604,5 @@ interface IWifiManager {
     void queryDeviceWiphyCapabilities(in IDeviceWiphyCapabilitiesCallback callback);
     void registerScanResultInterceptor(in IWifiScanResultInterceptor interceptor);
     void unregisterScanResultInterceptor(in IWifiScanResultInterceptor interceptor);
+    Bundle getInterfaceTxPowerMbm();
 }
