@@ -10549,6 +10549,16 @@ public class WifiServiceImpl extends IWifiManager.Stub {
                 TAG + "#setScanMacRandomizationEnabled");
     }
 
+    @Override
+    public Bundle getInterfaceTxPowerMbm() {
+        enforceAnyPermissionOf(android.Manifest.permission.NETWORK_SETTINGS);
+        return mWifiThreadRunner.call(() -> {
+            Bundle result = new Bundle();
+            mNl80211Native.getInterfaceTxPowerMbm().forEach(result::putInt);
+            return result;
+        }, new Bundle(), TAG + "#getInterfaceTxPowerMbm");
+    }
+
     private void onWifiSelectionPolicyChange(@NonNull Integer newPolicy) {
         if (newPolicy == Wifi.WIFI_NETWORK_SELECTION_MANAGED_ONLY) {
             for (ClientModeManager cmm : mActiveModeWarden.getClientModeManagers()) {
