@@ -6958,7 +6958,6 @@ public class WifiManager {
      * Disconnects a client from the current tethered hotspot without blocking it.
      *
      * @return {@code true} if the disconnect request was sent, {@code false} otherwise.
-     * @hide
      */
     @SystemApi
     @SuppressLint("UnflaggedApi")
