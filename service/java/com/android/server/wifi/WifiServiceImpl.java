@@ -3870,6 +3870,23 @@ public class WifiServiceImpl extends IWifiManager.Stub {
         }
     }
 
+    /** Disconnects one client from the active tethered hotspot without blocking it. */
+    @Override
+    public boolean disconnectTetheredHotspotClient(@NonNull MacAddress client) {
+        enforceNetworkSettingsPermission();
+        if (client == null) {
+            throw new IllegalArgumentException("Client MAC address must not be null");
+        }
+        mLog.info("disconnectTetheredHotspotClient uid=% client=%")
+                .c(Binder.getCallingUid())
+                .c(client.toString())
+                .flush();
+        return mWifiThreadRunner.call(() -> {
+            SoftApManager manager = mActiveModeWarden.getTetheredSoftApManager();
+            return manager != null && manager.disconnectClient(client);
+        }, false, TAG + "#disconnectTetheredHotspotClient");
+    }
+
     /**
      * see {@link android.net.wifi.WifiManager#setScanAlwaysAvailable(boolean)}
      */
@@ -10530,6 +10547,16 @@ public class WifiServiceImpl extends IWifiManager.Stub {
         }
         mWifiThreadRunner.post(() -> mNl80211Native.setScanMacRandomizationEnabled(enabled),
                 TAG + "#setScanMacRandomizationEnabled");
+    }
+
+    @Override
+    public Bundle getInterfaceTxPowerMbm() {
+        enforceAnyPermissionOf(android.Manifest.permission.NETWORK_SETTINGS);
+        return mWifiThreadRunner.call(() -> {
+            Bundle result = new Bundle();
+            mNl80211Native.getInterfaceTxPowerMbm().forEach(result::putInt);
+            return result;
+        }, new Bundle(), TAG + "#getInterfaceTxPowerMbm");
     }
 
     private void onWifiSelectionPolicyChange(@NonNull Integer newPolicy) {

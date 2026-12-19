@@ -6955,6 +6955,23 @@ public class WifiManager {
     }
 
     /**
+     * Disconnects a client from the current tethered hotspot without blocking it.
+     *
+     * @return {@code true} if the disconnect request was sent, {@code false} otherwise.
+     */
+    @SystemApi
+    @SuppressLint("UnflaggedApi")
+    @RequiresPermission(NETWORK_SETTINGS)
+    public boolean disconnectTetheredHotspotClient(@NonNull MacAddress client) {
+        Objects.requireNonNull(client, "client cannot be null");
+        try {
+            return mService.disconnectTetheredHotspotClient(client);
+        } catch (RemoteException e) {
+            throw e.rethrowFromSystemServer();
+        }
+    }
+
+    /**
      * Enable/Disable TDLS on a specific local route.
      *
      * <p>
@@ -14279,6 +14296,23 @@ public class WifiManager {
                                     });
                         }
                     });
+        } catch (RemoteException e) {
+            throw e.rethrowFromSystemServer();
+        }
+    }
+
+    /**
+     * Returns current transmit power in signed mBm, keyed by interface name.
+     * Missing keys mean the interface or driver did not report a value.
+     */
+    @SystemApi
+    // Avium platform API, always available to privileged Settings.
+    @SuppressLint("UnflaggedApi")
+    @NonNull
+    @RequiresPermission(android.Manifest.permission.NETWORK_SETTINGS)
+    public Bundle getInterfaceTxPowerMbm() {
+        try {
+            return mService.getInterfaceTxPowerMbm();
         } catch (RemoteException e) {
             throw e.rethrowFromSystemServer();
         }

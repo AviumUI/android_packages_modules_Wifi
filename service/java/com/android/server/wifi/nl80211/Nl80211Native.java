@@ -88,6 +88,8 @@ import android.util.Log;
 import android.util.SparseIntArray;
 
 import com.android.internal.annotations.VisibleForTesting;
+import com.android.net.module.util.netlink.StructNlAttr;
+import com.android.net.module.util.netlink.StructNlMsgHdr;
 import com.android.server.wifi.SelfRecovery;
 import com.android.server.wifi.WifiChipStats;
 import com.android.server.wifi.WifiInjector;
@@ -98,9 +100,11 @@ import com.android.wifi.resources.R;
 
 import java.io.PrintWriter;
 import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -1045,6 +1049,27 @@ public class Nl80211Native {
             interfaceNames.add(info.name);
         }
         return interfaceNames;
+    }
+
+    /** Current per-interface transmit power, in signed mBm; absent values mean unavailable. */
+    public synchronized @NonNull Map<String, Integer> getInterfaceTxPowerMbm() {
+        Map<String, Integer> result = new HashMap<>();
+        if (!mIsInitialized) return result;
+        GenericNetlinkMsg request = mNl80211Proxy.createNl80211Request(
+                NetlinkConstants.NL80211_CMD_GET_INTERFACE, StructNlMsgHdr.NLM_F_DUMP);
+        if (request == null) return result;
+        Nl80211Response response = mNl80211Proxy.sendMessageAndReceiveResponse(request);
+        if (response == null || response.isError()) return result;
+        for (GenericNetlinkMsg msg : response.getMessages()) {
+            StructNlAttr name = msg.getAttribute(NetlinkConstants.NL80211_ATTR_IFNAME);
+            StructNlAttr power = msg.getAttribute(NetlinkConstants.NL80211_ATTR_WIPHY_TX_POWER_LEVEL);
+            if (name == null || power == null) continue;
+            String iface = name.getValueAsString();
+            ByteBuffer value = power.getValueAsByteBuffer();
+            if (iface == null || value == null || value.remaining() != Integer.BYTES) continue;
+            result.put(iface, value.order(ByteOrder.nativeOrder()).getInt());
+        }
+        return result;
     }
 
     private void handleIfaceTeardown(@NonNull String ifaceName) {
