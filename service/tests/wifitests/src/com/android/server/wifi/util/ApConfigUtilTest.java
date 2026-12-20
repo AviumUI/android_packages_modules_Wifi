@@ -50,6 +50,7 @@ import android.net.wifi.ScanResult;
 import android.net.wifi.SoftApCapability;
 import android.net.wifi.SoftApConfiguration;
 import android.net.wifi.SoftApConfiguration.Builder;
+import android.net.wifi.SoftApInfo;
 import android.net.wifi.WifiConfiguration;
 import android.net.wifi.WifiContext;
 import android.net.wifi.WifiManager;
@@ -1070,6 +1071,31 @@ public class ApConfigUtilTest extends WifiBaseTest {
                 .setHiddenSsid(false).build();
         assertTrue(ApConfigUtil.checkConfigurationChangeNeedToRestart(currentConfig,
                 newConfig_hiddenChanged));
+        if (SdkLevel.isAtLeastS()) {
+            // Test 802.11ax Changed
+            SoftApConfiguration newConfig_11axChanged = new SoftApConfiguration
+                    .Builder(newConfig_noChange)
+                    .setIeee80211axEnabled(!currentConfig.isIeee80211axEnabledInternal())
+                    .build();
+            assertTrue(ApConfigUtil.checkConfigurationChangeNeedToRestart(currentConfig,
+                    newConfig_11axChanged));
+        }
+        if (SdkLevel.isAtLeastT()) {
+            // Test 802.11be Changed
+            SoftApConfiguration newConfig_11beChanged = new SoftApConfiguration
+                    .Builder(newConfig_noChange)
+                    .setIeee80211beEnabled(!currentConfig.isIeee80211beEnabled())
+                    .build();
+            assertTrue(ApConfigUtil.checkConfigurationChangeNeedToRestart(currentConfig,
+                    newConfig_11beChanged));
+            // Test MaxChannelBandwidth Changed
+            SoftApConfiguration newConfig_bwChanged = new SoftApConfiguration
+                    .Builder(newConfig_noChange)
+                    .setMaxChannelBandwidth(SoftApInfo.CHANNEL_WIDTH_160MHZ)
+                    .build();
+            assertTrue(ApConfigUtil.checkConfigurationChangeNeedToRestart(currentConfig,
+                    newConfig_bwChanged));
+        }
         // Test Others Changed
         SoftApConfiguration newConfig_nonRevalentChanged = new SoftApConfiguration
                 .Builder(newConfig_noChange)

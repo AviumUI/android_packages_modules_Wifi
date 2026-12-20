@@ -454,6 +454,8 @@
           <item type="array" name="wifi_eap_error_message_unknown_error_code_carrier_overrides" />
           <item type="string" name="wifi_softap_auto_shutdown_timeout_expired_title" />
           <item type="string" name="wifi_softap_auto_shutdown_timeout_expired_summary" />
+          <item type="string" name="wifi_softap_dfs_scan_title" />
+          <item type="string" name="wifi_softap_dfs_scan_summary" />
           <item type="string" name="wifi_sim_required_title" />
           <item type="string" name="wifi_sim_required_message" />
           <item type="string" name="wifi_enable_request_dialog_title" />

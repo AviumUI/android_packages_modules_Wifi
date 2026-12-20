@@ -1112,7 +1112,9 @@ public class HostapdHalAidlImp implements IHostapdHal {
                 R.bool.config_wifiSoftapHeTwtSupported);
 
         if (SdkLevel.isAtLeastT()) {
-            hwModeParams.enable80211BE = config.isIeee80211beEnabled();
+            hwModeParams.enable80211BE = ApConfigUtil.isIeee80211beSupported(mContext)
+                    && hwModeParams.enable80211AX
+                    && config.isIeee80211beEnabled();
             hwModeParams.maximumChannelBandwidth =
                     mapSoftApInfoBandwidthToHal(config.getMaxChannelBandwidth());
         } else {

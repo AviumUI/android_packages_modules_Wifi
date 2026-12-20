@@ -33,6 +33,7 @@ import android.net.wifi.SoftApConfiguration;
 import android.net.wifi.SoftApInfo;
 import android.net.wifi.SoftApState;
 import android.net.wifi.WifiAnnotations;
+import android.net.wifi.WifiAvailableChannel;
 import android.net.wifi.WifiClient;
 import android.net.wifi.WifiContext;
 import android.net.wifi.WifiInfo;
@@ -50,6 +51,7 @@ import android.os.UserHandle;
 import android.os.WorkSource;
 import android.text.TextUtils;
 import android.util.Log;
+import android.util.SparseIntArray;
 
 import androidx.annotation.IntDef;
 
@@ -225,6 +227,7 @@ public class SoftApManager implements ActiveModeManager {
 
     // Whether this SoftApManager (i.e. this AP interface) is using multiple link operation.
     private boolean mIsUsingMlo = false;
+    private boolean mIsStartFailed = false;
 
     private int mMaximumNumberOfMLDSupported;
     private int mCurrentExistingMLD;
@@ -957,10 +960,11 @@ public class SoftApManager implements ActiveModeManager {
             return START_RESULT_FAILURE_UNSUPPORTED_CONFIG;
         }
 
+        SoftApConfiguration startedConfig = localConfigBuilder.build();
         startResult =
                 mWifiNative.startSoftAp(
                         mApInterfaceName,
-                        localConfigBuilder.build(),
+                        startedConfig,
                         mSpecifiedModeConfiguration.getTargetMode()
                                 == WifiManager.IFACE_IP_MODE_TETHERED,
                         mSoftApHalCallback, mIsUsingMlo);
@@ -969,11 +973,134 @@ public class SoftApManager implements ActiveModeManager {
             return startResult;
         }
 
+        if (willRequireDfsCac(startedConfig)) {
+            Log.i(getTag(), "SoftAP channel/bandwidth requires DFS CAC, showing scan notification");
+            mSoftApNotifier.showSoftApDfsScanNotification();
+        } else {
+            mSoftApNotifier.dismissSoftApDfsScanNotification();
+        }
+
         mWifiDiagnostics.startLogging(mApInterfaceName);
         mStartTimestampMs = mWifiInjector.getClock().getWallClockMillis();
         Log.d(getTag(), "Soft AP is started ");
 
         return START_RESULT_SUCCESS;
+    }
+
+    /**
+     * Dynamically determines whether the configured SoftAP channel/bandwidth combination will
+     * require a DFS Channel Availability Check (CAC) under the current driver regulatory domain
+     * and hardware capabilities.
+     */
+    private boolean willRequireDfsCac(@NonNull SoftApConfiguration config) {
+        int[] dfsFreqs = mWifiNative.getChannelsForBand(WifiScanner.WIFI_BAND_5_GHZ_DFS_ONLY);
+        if (dfsFreqs == null || dfsFreqs.length == 0) {
+            return false;
+        }
+        Set<Integer> dfsFreqSet = new HashSet<>(dfsFreqs.length);
+        for (int freq : dfsFreqs) {
+            dfsFreqSet.add(freq);
+        }
+
+        boolean is160MhzRequested = SdkLevel.isAtLeastT()
+                && config.getMaxChannelBandwidth() == SoftApInfo.CHANNEL_WIDTH_160MHZ;
+        Boolean supports5g160Mhz = null;
+
+        if (SdkLevel.isAtLeastS()) {
+            SparseIntArray channels = config.getChannels();
+            for (int i = 0; i < channels.size(); i++) {
+                int band = channels.keyAt(i);
+                int channel = channels.valueAt(i);
+                if ((band & SoftApConfiguration.BAND_5GHZ) == 0) {
+                    continue;
+                }
+                if (channel != 0) {
+                    int freq = ApConfigUtil.convertChannelToFrequency(
+                            channel, SoftApConfiguration.BAND_5GHZ);
+                    if (freq <= 0) {
+                        continue;
+                    }
+                    if (dfsFreqSet.contains(freq)) {
+                        return true;
+                    }
+                    if (is160MhzRequested && does5g160MhzBlockOverlapDfs(freq, dfsFreqSet)) {
+                        if (supports5g160Mhz == null) {
+                            supports5g160Mhz = is5g160MhzSupportedByDriver();
+                        }
+                        if (supports5g160Mhz) {
+                            return true;
+                        }
+                    }
+                } else if (is160MhzRequested && hasAny5g160MhzDfsBlock(dfsFreqSet)) {
+                    if (supports5g160Mhz == null) {
+                        supports5g160Mhz = is5g160MhzSupportedByDriver();
+                    }
+                    if (supports5g160Mhz) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        if ((config.getBand() & SoftApConfiguration.BAND_5GHZ) == 0) {
+            return false;
+        }
+        int channel = config.getChannel();
+        if (channel != 0) {
+            int freq = ApConfigUtil.convertChannelToFrequency(
+                    channel, SoftApConfiguration.BAND_5GHZ);
+            return freq > 0 && dfsFreqSet.contains(freq);
+        }
+        return false;
+    }
+
+    private static boolean does5g160MhzBlockOverlapDfs(int primaryFreqMhz,
+            @NonNull Set<Integer> dfsFreqSet) {
+        int blockStart;
+        int blockEnd;
+        if (primaryFreqMhz >= 5180 && primaryFreqMhz <= 5320) {
+            blockStart = 5180;
+            blockEnd = 5320;
+        } else if (primaryFreqMhz >= 5500 && primaryFreqMhz <= 5640) {
+            blockStart = 5500;
+            blockEnd = 5640;
+        } else {
+            return false;
+        }
+        for (int freq : dfsFreqSet) {
+            if (freq >= blockStart && freq <= blockEnd) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasAny5g160MhzDfsBlock(@NonNull Set<Integer> dfsFreqSet) {
+        return does5g160MhzBlockOverlapDfs(5180, dfsFreqSet)
+                || does5g160MhzBlockOverlapDfs(5500, dfsFreqSet);
+    }
+
+    private boolean is5g160MhzSupportedByDriver() {
+        if (mWifiNative.isHalSupported() && mWifiNative.isHalStarted()) {
+            List<WifiAvailableChannel> usable = mWifiNative.getUsableChannels(
+                    WifiScanner.WIFI_BAND_5_GHZ_WITH_DFS,
+                    WifiAvailableChannel.OP_MODE_SAP,
+                    WifiAvailableChannel.FILTER_REGULATORY);
+            if (usable != null && !usable.isEmpty()) {
+                for (WifiAvailableChannel ch : usable) {
+                    int width = ch.getChannelWidth();
+                    if (width == ScanResult.CHANNEL_WIDTH_160MHZ
+                            || width == ScanResult.CHANNEL_WIDTH_80MHZ_PLUS_MHZ
+                            || width == ScanResult.CHANNEL_WIDTH_320MHZ) {
+                        return true;
+                    }
+                }
+                return false;
+            }
+        }
+        return ApConfigUtil.isIeee80211axSupported(mContext)
+                || mResourceCache.getBoolean(R.bool.config_wifi_softap_ieee80211ac_supported);
     }
 
     /**
@@ -985,6 +1112,9 @@ public class SoftApManager implements ActiveModeManager {
             Log.wtf(TAG, "handleStartSoftApFailure called with START_RESULT_SUCCESS");
             return;
         }
+
+        mIsStartFailed = true;
+        mSoftApNotifier.dismissSoftApDfsScanNotification();
 
         int wifiManagerFailureReason = WifiManager.SAP_START_FAILURE_GENERAL;
         if (startResult == START_RESULT_FAILURE_NO_CHANNEL) {
@@ -1001,6 +1131,7 @@ public class SoftApManager implements ActiveModeManager {
         mWifiMetrics.incrementSoftApStartResult(false, wifiManagerFailureReason);
         mModeListener.onStartFailure(SoftApManager.this);
         writeSoftApStartedEvent(startResult);
+        mStateMachine.quitNow();
     }
 
     /**
@@ -1171,7 +1302,9 @@ public class SoftApManager implements ActiveModeManager {
         private class ActiveState extends State {
             @Override
             public void exit() {
-                mModeListener.onStopped(SoftApManager.this);
+                if (!mIsStartFailed) {
+                    mModeListener.onStopped(SoftApManager.this);
+                }
                 mCmiMonitor.unregisterListener(mCmiListener);
             }
         }
@@ -1558,7 +1691,6 @@ public class SoftApManager implements ActiveModeManager {
                                         mCurrentSoftApCapability, mCoexManager, mContext);
                         if (tempConfig == null) {
                             handleStartSoftApFailure(START_RESULT_FAILURE_UNSUPPORTED_CONFIG);
-                            transitionTo(mIdleState);
                             return HANDLED;
                         }
                         mCurrentSoftApConfiguration = tempConfig;
@@ -1574,7 +1706,6 @@ public class SoftApManager implements ActiveModeManager {
                             if (TextUtils.isEmpty(mApInterfaceName)) {
                                 Log.e(getTag(), "setup failure when creating single AP iface");
                                 handleStartSoftApFailure(START_RESULT_FAILURE_GENERAL);
-                                transitionTo(mIdleState);
                                 return HANDLED;
                             }
                         }
@@ -1591,7 +1722,6 @@ public class SoftApManager implements ActiveModeManager {
                 int startResult = startSoftAp();
                 if (startResult != START_RESULT_SUCCESS) {
                     handleStartSoftApFailure(startResult);
-                    transitionTo(mIdleState);
                     return HANDLED;
                 }
                 transitionTo(mStartedState);
@@ -1863,11 +1993,17 @@ public class SoftApManager implements ActiveModeManager {
                 Log.d(getTag(), "SoftApInfo update " + apInfo + ", isRemoved: " + isRemoved);
                 if (apInfo == null) {
                     // Clean up
+                    mSoftApNotifier.dismissSoftApDfsScanNotification();
                     mCurrentSoftApInfoMap.clear();
                     mConnectedClientWithApInfoMap.clear();
                     mSoftApCallback.onConnectedClientsOrInfoChanged(mCurrentSoftApInfoMap,
                             mConnectedClientWithApInfoMap, isBridgeRequired());
                     return;
+                }
+                if (!isRemoved && apInfo.getFrequency() > 0
+                        && (!isBridgeRequired() || ScanResult.is5GHz(apInfo.getFrequency()))) {
+                    // AP is actively transmitting on the target band; any DFS CAC scan finished.
+                    mSoftApNotifier.dismissSoftApDfsScanNotification();
                 }
                 String changedInstance = apInfo.getApInstanceIdentifier();
                 if (apInfo.equals(mCurrentSoftApInfoMap.get(changedInstance))) {
@@ -2007,6 +2143,7 @@ public class SoftApManager implements ActiveModeManager {
 
             @Override
             public void exitImpl() {
+                mSoftApNotifier.dismissSoftApDfsScanNotification();
                 if (!mIfaceIsDestroyed) {
                     stopSoftAp();
                 }

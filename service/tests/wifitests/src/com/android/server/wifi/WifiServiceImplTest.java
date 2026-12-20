@@ -10512,6 +10512,22 @@ public class WifiServiceImplTest extends WifiBaseTest {
                         ScanResult.CHANNEL_WIDTH_20MHZ),
                         new WifiAvailableChannel(58320, WifiAvailableChannel.OP_MODE_SAP,
                         ScanResult.CHANNEL_WIDTH_20MHZ));
+
+        // Stored channel widths are preserved dynamically across bands when HAL is stopped
+        when(mWifiSettingsConfigStore.get(
+                WifiSettingsConfigStore.WIFI_AVAILABLE_SOFT_AP_CHANNEL_WIDTHS))
+                .thenReturn("{\"5180\":" + ScanResult.CHANNEL_WIDTH_160MHZ
+                        + ",\"5955\":" + ScanResult.CHANNEL_WIDTH_320MHZ + "}");
+        assertThat(mWifiServiceImpl.getUsableChannels(WIFI_BAND_24_5_WITH_DFS_6_60_GHZ, OP_MODE_SAP,
+                FILTER_REGULATORY, TEST_PACKAGE_NAME, mExtras)).containsExactly(
+                        new WifiAvailableChannel(2452, WifiAvailableChannel.OP_MODE_SAP,
+                        ScanResult.CHANNEL_WIDTH_20MHZ),
+                        new WifiAvailableChannel(5180, WifiAvailableChannel.OP_MODE_SAP,
+                        ScanResult.CHANNEL_WIDTH_160MHZ),
+                        new WifiAvailableChannel(5955, WifiAvailableChannel.OP_MODE_SAP,
+                        ScanResult.CHANNEL_WIDTH_320MHZ),
+                        new WifiAvailableChannel(58320, WifiAvailableChannel.OP_MODE_SAP,
+                        ScanResult.CHANNEL_WIDTH_20MHZ));
         mLooper.stopAutoDispatchAndIgnoreExceptions();
     }
 
@@ -10552,6 +10568,9 @@ public class WifiServiceImplTest extends WifiBaseTest {
         verify(mWifiSettingsConfigStore).put(
                 eq(WifiSettingsConfigStore.WIFI_AVAILABLE_SOFT_AP_FREQS_MHZ),
                 eq("[2452,5180,5955]"));
+        verify(mWifiSettingsConfigStore).put(
+                eq(WifiSettingsConfigStore.WIFI_AVAILABLE_SOFT_AP_CHANNEL_WIDTHS),
+                anyString());
 
         // Make sure CC change to world mode won't update WIFI_SOFT_AP_COUNTRY_CODE
         when(mWifiSettingsConfigStore.get(WifiSettingsConfigStore.WIFI_SOFT_AP_COUNTRY_CODE))

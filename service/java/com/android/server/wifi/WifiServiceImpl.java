@@ -241,6 +241,7 @@ import com.android.wifi.resources.R;
 
 import org.json.JSONArray;
 import org.json.JSONException;
+import org.json.JSONObject;
 
 import java.io.BufferedReader;
 import java.io.FileDescriptor;
@@ -265,6 +266,7 @@ import java.util.BitSet;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -2438,6 +2440,7 @@ public class WifiServiceImpl extends IWifiManager.Stub {
                                 + mCountryCode.getCurrentDriverCountryCode());
                     }
                     List<Integer> freqs = new ArrayList<>();
+                    SparseIntArray freqToChannelWidthMap = new SparseIntArray();
                     SparseArray<int[]> channelMap = new SparseArray<>(
                             SoftApConfiguration.BAND_TYPES.length);
                     for (int band : SoftApConfiguration.BAND_TYPES) {
@@ -2445,7 +2448,7 @@ public class WifiServiceImpl extends IWifiManager.Stub {
                             continue;
                         }
                         List<Integer> freqsForBand = ApConfigUtil.getAvailableChannelFreqsForBand(
-                                band, mWifiNative, null, true);
+                                band, mWifiNative, null, true, freqToChannelWidthMap);
                         if (freqsForBand != null) {
                             freqs.addAll(freqsForBand);
                             int[] channel = new int[freqsForBand.size()];
@@ -2466,6 +2469,22 @@ public class WifiServiceImpl extends IWifiManager.Stub {
                         mSettingsConfigStore.put(
                                 WifiSettingsConfigStore.WIFI_AVAILABLE_SOFT_AP_FREQS_MHZ,
                                 new JSONArray(freqs).toString());
+                        JSONObject channelWidthsJson = new JSONObject();
+                        for (int freq : freqs) {
+                            int widthIdx = freqToChannelWidthMap.indexOfKey(freq);
+                            if (widthIdx >= 0) {
+                                try {
+                                    channelWidthsJson.put(Integer.toString(freq),
+                                            freqToChannelWidthMap.valueAt(widthIdx));
+                                } catch (JSONException e) {
+                                    Log.w(TAG, "Failed to encode Soft AP channel width for "
+                                            + freq + ": " + e);
+                                }
+                            }
+                        }
+                        mSettingsConfigStore.put(
+                                WifiSettingsConfigStore.WIFI_AVAILABLE_SOFT_AP_CHANNEL_WIDTHS,
+                                channelWidthsJson.toString());
                     }
                     mTetheredSoftApTracker.updateAvailChannelListInSoftApCapability(countryCode,
                             channelMap);
@@ -8339,16 +8358,40 @@ public class WifiServiceImpl extends IWifiManager.Stub {
     private List<WifiAvailableChannel> getStoredSoftApAvailableChannels(
             @WifiScanner.WifiBand int band) {
         List<WifiAvailableChannel> channels = new ArrayList<>();
+        SparseIntArray storedWidths = getStoredSoftApAvailableChannelWidths();
         for (int freq : getStoredSoftApAvailableFreqs()) {
             if ((band & ScanResult.toBand(freq)) == 0) {
                 continue;
             }
-            // TODO b/340956906: Save and retrieve channel width in config store along with
-            //  frequency.
+            int channelWidth = storedWidths.get(freq, ScanResult.CHANNEL_WIDTH_20MHZ);
             channels.add(new WifiAvailableChannel(freq, WifiAvailableChannel.OP_MODE_SAP,
-                    ScanResult.CHANNEL_WIDTH_20MHZ));
+                    channelWidth));
         }
         return channels;
+    }
+
+    private SparseIntArray getStoredSoftApAvailableChannelWidths() {
+        SparseIntArray widths = new SparseIntArray();
+        String storedWidthsJson = mSettingsConfigStore.get(
+                WifiSettingsConfigStore.WIFI_AVAILABLE_SOFT_AP_CHANNEL_WIDTHS);
+        if (TextUtils.isEmpty(storedWidthsJson)) {
+            return widths;
+        }
+        try {
+            JSONObject json = new JSONObject(storedWidthsJson);
+            Iterator<String> keys = json.keys();
+            while (keys.hasNext()) {
+                String key = keys.next();
+                try {
+                    widths.put(Integer.parseInt(key), json.getInt(key));
+                } catch (NumberFormatException e) {
+                    Log.w(TAG, "Ignoring invalid stored Soft AP channel frequency key: " + key);
+                }
+            }
+        } catch (JSONException e) {
+            Log.i(TAG, "Failed to read stored JSON for available Soft AP channel widths: " + e);
+        }
+        return widths;
     }
 
     private List<Integer> getStoredSoftApAvailableFreqs() {
