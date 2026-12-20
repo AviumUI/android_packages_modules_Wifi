@@ -40,6 +40,11 @@ public class SoftApNotifier {
     public static final int NOTIFICATION_ID_SOFTAP_AUTO_DISABLED =
             SystemMessage.NOTE_SOFTAP_AUTO_DISABLED;
 
+    @VisibleForTesting
+    public static final int NOTIFICATION_ID_SOFTAP_DFS_CAC = 0x53415001;
+
+    private static final long DFS_CAC_NOTIFICATION_TIMEOUT_MS = 75_000L;
+
     private final WifiContext mContext;
     private final FrameworkFacade mFrameworkFacade;
     private final WifiNotificationManager mNotificationManager;
@@ -65,6 +70,45 @@ public class SoftApNotifier {
      */
     public void dismissSoftApShutdownTimeoutExpiredNotification() {
         mNotificationManager.cancel(NOTIFICATION_ID_SOFTAP_AUTO_DISABLED);
+    }
+
+    /**
+     * Show notification informing the user that SoftAP is performing a DFS radar scan (CAC).
+     */
+    public void showSoftApDfsScanNotification() {
+        mNotificationManager.notify(NOTIFICATION_ID_SOFTAP_DFS_CAC,
+                buildSoftApDfsScanNotification());
+    }
+
+    /**
+     * Dismiss the DFS radar scan (CAC) notification.
+     */
+    public void dismissSoftApDfsScanNotification() {
+        mNotificationManager.cancel(NOTIFICATION_ID_SOFTAP_DFS_CAC);
+    }
+
+    private Notification buildSoftApDfsScanNotification() {
+        String title = mContext.getResources().getString(
+                R.string.wifi_softap_dfs_scan_title);
+        String contentSummary = mContext.getResources().getString(
+                R.string.wifi_softap_dfs_scan_summary);
+
+        return mFrameworkFacade.makeNotificationBuilder(mContext,
+                WifiService.NOTIFICATION_NETWORK_ALERTS)
+                .setSmallIcon(Icon.createWithResource(mContext.getWifiOverlayApkPkgName(),
+                        R.drawable.ic_wifi_settings))
+                .setContentTitle(title)
+                .setContentText(contentSummary)
+                .setStyle(new Notification.BigTextStyle().bigText(contentSummary))
+                .setContentIntent(launchWifiTetherSettings())
+                .setTicker(title)
+                .setProgress(0, 0, true)
+                .setOngoing(true)
+                .setLocalOnly(true)
+                .setTimeoutAfter(DFS_CAC_NOTIFICATION_TIMEOUT_MS)
+                .setColor(mContext.getResources().getColor(
+                        android.R.color.system_notification_accent_color, mContext.getTheme()))
+                .build();
     }
 
     private Notification buildSoftApShutdownTimeoutExpiredNotification() {

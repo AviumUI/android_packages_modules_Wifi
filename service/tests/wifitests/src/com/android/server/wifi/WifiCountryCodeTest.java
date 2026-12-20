@@ -264,6 +264,15 @@ public class WifiCountryCodeTest extends WifiBaseTest {
 
         mModeChangeCallbackCaptor.getValue().onActiveModeManagerAdded(mClientModeManager);
         verify(mClientModeManager).setCountryCode(WifiCountryCode.COUNTRY_CODE_US);
+
+        // Removing STA (Wi-Fi off) still yields US while force_6ghz_hotspot is enabled,
+        // and falls back to regulatory CC when disabled.
+        mModeChangeCallbackCaptor.getValue().onActiveModeManagerRemoved(mClientModeManager);
+        assertEquals(WifiCountryCode.COUNTRY_CODE_US, mWifiCountryCode.getCountryCode());
+
+        when(mPropertyService.getBoolean(
+                WifiCountryCode.FORCE_6GHZ_HOTSPOT_PROPERTY, false)).thenReturn(false);
+        assertEquals(mTelephonyCountryCode, mWifiCountryCode.getCountryCode());
     }
 
     /**

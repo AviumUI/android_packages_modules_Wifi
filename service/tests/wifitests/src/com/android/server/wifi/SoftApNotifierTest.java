@@ -94,4 +94,20 @@ public class SoftApNotifierTest extends WifiBaseTest {
         verify(mWifiNotificationManager).cancel(
                 eq(mSoftApNotifier.NOTIFICATION_ID_SOFTAP_AUTO_DISABLED));
     }
+
+    @Test
+    public void showSoftApDfsScanNotification() throws Exception {
+        when(mFrameworkFacade.makeNotificationBuilder(any(),
+                eq(WifiService.NOTIFICATION_NETWORK_ALERTS))).thenReturn(mNotificationBuilder);
+        mSoftApNotifier.showSoftApDfsScanNotification();
+        verify(mWifiNotificationManager).notify(
+                eq(SoftApNotifier.NOTIFICATION_ID_SOFTAP_DFS_CAC), any());
+    }
+
+    @Test
+    public void dismissSoftApDfsScanNotification() throws Exception {
+        mSoftApNotifier.dismissSoftApDfsScanNotification();
+        verify(mWifiNotificationManager).cancel(
+                eq(SoftApNotifier.NOTIFICATION_ID_SOFTAP_DFS_CAC));
+    }
 }

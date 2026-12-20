@@ -407,20 +407,67 @@ public class ApConfigUtil {
         }
     }
 
+    private static int getChannelWidthMhzOrder(int channelWidth) {
+        switch (channelWidth) {
+            case ScanResult.CHANNEL_WIDTH_20MHZ:
+                return 20;
+            case ScanResult.CHANNEL_WIDTH_40MHZ:
+                return 40;
+            case ScanResult.CHANNEL_WIDTH_80MHZ:
+                return 80;
+            case ScanResult.CHANNEL_WIDTH_160MHZ:
+            case ScanResult.CHANNEL_WIDTH_80MHZ_PLUS_MHZ:
+                return 160;
+            case ScanResult.CHANNEL_WIDTH_320MHZ:
+                return 320;
+            default:
+                return 0;
+        }
+    }
+
+    private static void recordChannelWidth(@Nullable SparseIntArray freqToChannelWidthMap,
+            int freqMhz, int channelWidth) {
+        if (freqToChannelWidthMap == null || freqMhz <= 0) {
+            return;
+        }
+        int existingIdx = freqToChannelWidthMap.indexOfKey(freqMhz);
+        if (existingIdx < 0
+                || getChannelWidthMhzOrder(channelWidth)
+                        > getChannelWidthMhzOrder(freqToChannelWidthMap.valueAt(existingIdx))) {
+            freqToChannelWidthMap.put(freqMhz, channelWidth);
+        }
+    }
+
     private static List<Integer> addDfsChannelsIfNeeded(List<Integer> regulatoryList,
             @WifiScanner.WifiBand int scannerBand, WifiNative wifiNative,
-            WifiResourceCache resources, boolean inFrequencyMHz) {
+            WifiResourceCache resources, boolean inFrequencyMHz,
+            @Nullable SparseIntArray freqToChannelWidthMap) {
         // Add DFS channels to the supported channel list if the device supports SoftAp
         // operation in the DFS channel.
         if (resources.getBoolean(R.bool.config_wifiSoftapAcsIncludeDfs)
                 && scannerBand == WifiScanner.WIFI_BAND_5_GHZ) {
             int[] dfs5gBand = wifiNative.getChannelsForBand(
                     WifiScanner.WIFI_BAND_5_GHZ_DFS_ONLY);
-            for (int freq : dfs5gBand) {
-                final int freqOrChan = inFrequencyMHz
-                        ? freq : ScanResult.convertFrequencyMhzToChannelIfSupported(freq);
-                if (!regulatoryList.contains(freqOrChan)) {
-                    regulatoryList.add(freqOrChan);
+            if (dfs5gBand != null) {
+                for (int freq : dfs5gBand) {
+                    final int freqOrChan = inFrequencyMHz
+                            ? freq : ScanResult.convertFrequencyMhzToChannelIfSupported(freq);
+                    if (!regulatoryList.contains(freqOrChan)) {
+                        regulatoryList.add(freqOrChan);
+                    }
+                }
+            }
+            if (freqToChannelWidthMap != null
+                    && wifiNative.isHalSupported() && wifiNative.isHalStarted()) {
+                List<WifiAvailableChannel> dfsUsableChannels = wifiNative.getUsableChannels(
+                        WifiScanner.WIFI_BAND_5_GHZ_DFS_ONLY,
+                        WifiAvailableChannel.OP_MODE_SAP,
+                        WifiAvailableChannel.FILTER_REGULATORY);
+                if (dfsUsableChannels != null) {
+                    for (WifiAvailableChannel ch : dfsUsableChannels) {
+                        recordChannelWidth(freqToChannelWidthMap, ch.getFrequencyMhz(),
+                                ch.getChannelWidth());
+                    }
                 }
             }
         }
@@ -438,13 +485,14 @@ public class ApConfigUtil {
                     ? freq : ScanResult.convertFrequencyMhzToChannelIfSupported(freq));
         }
         return addDfsChannelsIfNeeded(regulatoryList, scannerBand, wifiNative, resources,
-                inFrequencyMHz);
+                inFrequencyMHz, null);
     }
 
     private static List<Integer> getHalAvailableChannelsForBand(
             @WifiScanner.WifiBand int scannerBand, WifiNative wifiNative,
             WifiResourceCache resources,
-            boolean inFrequencyMHz) {
+            boolean inFrequencyMHz,
+            @Nullable SparseIntArray freqToChannelWidthMap) {
         // Try vendor HAL API to get the usable channel list.
         List<WifiAvailableChannel> usableChannelList = wifiNative.getUsableChannels(
                 scannerBand,
@@ -455,15 +503,14 @@ public class ApConfigUtil {
             return null;
         }
         List<Integer> regulatoryList = new ArrayList<>();
-        if (inFrequencyMHz) {
-            usableChannelList.forEach(a -> regulatoryList.add(a.getFrequencyMhz()));
-        } else {
-            usableChannelList.forEach(a -> regulatoryList.add(ScanResult
-                    .convertFrequencyMhzToChannelIfSupported(a.getFrequencyMhz())));
-
+        for (WifiAvailableChannel a : usableChannelList) {
+            int freqMhz = a.getFrequencyMhz();
+            regulatoryList.add(inFrequencyMHz
+                    ? freqMhz : ScanResult.convertFrequencyMhzToChannelIfSupported(freqMhz));
+            recordChannelWidth(freqToChannelWidthMap, freqMhz, a.getChannelWidth());
         }
         return addDfsChannelsIfNeeded(regulatoryList, scannerBand, wifiNative, resources,
-                inFrequencyMHz);
+                inFrequencyMHz, freqToChannelWidthMap);
     }
 
     /**
@@ -481,6 +528,16 @@ public class ApConfigUtil {
     public static List<Integer> getAvailableChannelFreqsForBand(
             @BandType int band, WifiNative wifiNative, Resources resources,
             boolean inFrequencyMHz) {
+        return getAvailableChannelFreqsForBand(band, wifiNative, resources, inFrequencyMHz, null);
+    }
+
+    /**
+     * Get channels or frequencies for band that are allowed by both regulatory and OEM
+     * configuration, optionally recording HAL-reported channel widths keyed by frequency (MHz).
+     */
+    public static List<Integer> getAvailableChannelFreqsForBand(
+            @BandType int band, WifiNative wifiNative, Resources resources,
+            boolean inFrequencyMHz, @Nullable SparseIntArray freqToChannelWidthMap) {
         if (!isBandValid(band) || isMultiband(band)) {
             return null;
         }
@@ -501,7 +558,7 @@ public class ApConfigUtil {
                 return null;
             }
             regulatoryList = getHalAvailableChannelsForBand(scannerBand, wifiNative, resourceCache,
-                    inFrequencyMHz);
+                    inFrequencyMHz, freqToChannelWidthMap);
             if (regulatoryList == null) {
                 // HAL API not supported by HAL, fallback to wificond
                 useWifiCond = true;
@@ -1478,8 +1535,15 @@ public class ApConfigUtil {
                 || currentConfig.isHiddenSsid() != newConfig.isHiddenSsid()
                 || currentConfig.getBand() != newConfig.getBand()
                 || currentConfig.getChannel() != newConfig.getChannel()
+                || currentConfig.isIeee80211axEnabledInternal()
+                        != newConfig.isIeee80211axEnabledInternal()
                 || (SdkLevel.isAtLeastS() && !currentConfig.getChannels().toString()
-                        .equals(newConfig.getChannels().toString()));
+                        .equals(newConfig.getChannels().toString()))
+                || (SdkLevel.isAtLeastT()
+                        && (currentConfig.isIeee80211beEnabled()
+                                != newConfig.isIeee80211beEnabled()
+                                || currentConfig.getMaxChannelBandwidth()
+                                != newConfig.getMaxChannelBandwidth()));
     }
 
 

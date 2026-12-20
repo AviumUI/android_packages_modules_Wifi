@@ -32,6 +32,7 @@ import android.net.MacAddress;
 import android.net.wifi.SoftApCapability;
 import android.net.wifi.SoftApConfiguration;
 import android.net.wifi.SoftApConfiguration.BandType;
+import android.net.wifi.SoftApInfo;
 import android.net.wifi.WifiContext;
 import android.net.wifi.WifiSsid;
 import android.provider.Settings;
@@ -309,6 +310,7 @@ public class WifiApConfigStore {
             @NonNull SoftApConfiguration config) {
         SoftApConfiguration.Builder configBuilder = new SoftApConfiguration.Builder(config);
         if (SdkLevel.isAtLeastS() && ApConfigUtil.isBridgedModeSupported(mContext, mWifiNative)
+                && !hasPinnedChannels(config)
                 && config.getBands().length == 1 && mResourceCache.getBoolean(
                         R.bool.config_wifiSoftapAutoUpgradeToBridgedConfigWhenSupported)) {
             int[] dual_bands = new int[] {
@@ -385,14 +387,7 @@ public class WifiApConfigStore {
 
         // Keep explicit channels intact through overlay sanitization. Startup validation
         // must reject an unavailable channel rather than silently starting on another one.
-        boolean pinnedChannels = false;
-        if (isFixedChannelEnabled()) {
-            android.util.SparseIntArray channels = config.getChannels();
-            for (int i = 0; i < channels.size(); i++) {
-                pinnedChannels |= channels.valueAt(i) != 0;
-            }
-        }
-        if (!pinnedChannels) {
+        if (!hasPinnedChannels(config)) {
             if (SdkLevel.isAtLeastS() && config.getBands().length > 1) {
                 if (!ApConfigUtil.isBridgedModeSupported(mContext, mWifiNative)
                         || !isBandsSupported(config.getBands(), mContext)) {
@@ -454,6 +449,22 @@ public class WifiApConfigStore {
                 "wifi_softap_fixed_channel", 0) != 0;
     }
 
+    private boolean hasPinnedChannels(@NonNull SoftApConfiguration config) {
+        if (!isFixedChannelEnabled()) {
+            return false;
+        }
+        if (SdkLevel.isAtLeastS()) {
+            SparseIntArray channels = config.getChannels();
+            for (int i = 0; i < channels.size(); i++) {
+                if (channels.valueAt(i) != 0) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        return config.getChannel() != 0;
+    }
+
     private SoftApConfiguration sanitizePersistentApConfig(SoftApConfiguration config) {
         SoftApConfiguration.Builder convertedConfigBuilder =
                 new SoftApConfiguration.Builder(config);
@@ -472,6 +483,11 @@ public class WifiApConfigStore {
                     if (Flags.bandOptimizationControl()
                             && !config.isBandOptimizationEnabled()) {
                         Log.i(TAG, "Band optimization is disabled, skip appending 2.4Ghz");
+                    } else if (SdkLevel.isAtLeastT()
+                            && newBand == SoftApConfiguration.BAND_5GHZ
+                            && config.getMaxChannelBandwidth()
+                                    == SoftApInfo.CHANNEL_WIDTH_160MHZ) {
+                        Log.i(TAG, "5GHz 160MHz explicitly requested, skip appending 2.4Ghz");
                     } else {
                         newBand = ApConfigUtil.append24GToBandIf24GSupported(newBand, mContext);
                     }

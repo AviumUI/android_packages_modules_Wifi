@@ -1788,6 +1788,7 @@ public class WifiNative {
             if (!startHostapd()) {
                 errorMsg = "Failed to start softAp hostapd";
                 Log.e(TAG, errorMsg);
+                stopHalAndNl80211NativeIfNecessary();
                 mWifiMetrics.incrementNumSetupSoftApInterfaceFailureDueToHostapd();
                 takeBugReportInterfaceFailureIfNeeded(bugTitle, errorMsg);
                 softApManager.writeSoftApStartedEvent(
@@ -1797,6 +1798,8 @@ public class WifiNative {
             Iface iface = mIfaceMgr.allocateIface(Iface.IFACE_TYPE_AP);
             if (iface == null) {
                 Log.e(TAG, "Failed to allocate new AP iface");
+                stopHostapdIfNecessary();
+                stopHalAndNl80211NativeIfNecessary();
                 return null;
             }
             iface.externalListener = interfaceCallback;
@@ -1806,6 +1809,8 @@ public class WifiNative {
                 errorMsg = "Failed to create softAp iface in vendor HAL";
                 Log.e(TAG, errorMsg);
                 mIfaceMgr.removeIface(iface.id);
+                stopHostapdIfNecessary();
+                stopHalAndNl80211NativeIfNecessary();
                 mWifiMetrics.incrementNumSetupSoftApInterfaceFailureDueToHal();
                 takeBugReportInterfaceFailureIfNeeded(bugTitle, errorMsg);
                 return null;

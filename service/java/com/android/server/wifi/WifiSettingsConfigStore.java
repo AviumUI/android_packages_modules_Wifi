@@ -189,6 +189,13 @@ public class WifiSettingsConfigStore {
             new Key<>("wifi_available_soft_ap_freqs_mhz", "[]");
 
     /**
+     * Store the available channel widths (ScanResult.CHANNEL_WIDTH_*) keyed by frequency (MHz)
+     * in a JSON object for Soft AP for the last country code used.
+     */
+    public static final Key<String> WIFI_AVAILABLE_SOFT_AP_CHANNEL_WIDTHS =
+            new Key<>("wifi_available_soft_ap_channel_widths", "{}");
+
+    /**
      * Whether to show a dialog when third party apps attempt to enable wifi.
      */
     public static final Key<Boolean> SHOW_DIALOG_WHEN_THIRD_PARTY_APPS_ENABLE_WIFI =
